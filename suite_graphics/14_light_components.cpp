@@ -278,10 +278,14 @@ namespace sample
             _collector.clear_lights() ; _collected.clear() ;
             motor::scene::node_t::traverser(_root).apply(&_collector) ;
             size_t components = 0 ;
-            _collector.for_each_light([&]( size_t const, motor::scene::light_component_mtr_t comp )
+            _collector.for_each_light_component([&]( size_t const, motor::scene::light_component_mtr_t )
             {
                 ++components ;
-                comp->for_each_light([&]( motor::gfx::light_mtr_t light ) { _collected.emplace_back(light) ; }) ;
+            }) ;
+            _collector.for_each_light([&]( size_t const, motor::gfx::light_mtr_t light )
+            {
+                _collected.emplace_back(light) ;
+                return true ;
             }) ;
             if( components != 2 || _collected.size() != light_count ||
                 std::count(_collected.begin(),_collected.end(),_sun) != 1 ||

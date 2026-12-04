@@ -28,7 +28,15 @@ set( sources
     "29_camera_fit_shadow_mapping.cpp"
     "30_audio_onset.cpp"
     "31_trigger_rings.cpp"
+    "32_wire_bloom.cpp"
+    "33_graph_viewer.cpp"
+    "36_terrain_flight.cpp"
+    "34_ink_channel.cpp"
 )
+
+if( WIN32 )
+    list( APPEND sources "35_backend_buddha.cpp" )
+endif()
 
 foreach( source IN LISTS sources )
     get_filename_component( app_name "${source}" NAME_WE )
@@ -41,6 +49,9 @@ foreach( source IN LISTS sources )
         FOLDER "suites/suite_graphics" )
 endforeach()
 
+target_link_libraries( 36_terrain_flight PRIVATE motor::gfx motor::tool motor::noise motor::format )
+target_compile_definitions( 36_terrain_flight PRIVATE MOTOR_ALPINE_MATERIALS="${CMAKE_CURRENT_SOURCE_DIR}/assets/alpine_materials" )
+
 target_link_libraries( 05_scene_benchmark PRIVATE motor::scene motor::gfx )
 # Match physical render dimensions when comparing with DPI-aware frameworks.
 set_property( TARGET 05_scene_benchmark PROPERTY VS_DPI_AWARE "PerMonitor" )
@@ -48,13 +59,18 @@ set_property( TARGET 05_scene_benchmark PROPERTY VS_DPI_AWARE "PerMonitor" )
 # Capture dimensions must be physical pixels, not DPI-scaled window coordinates.
 set( capture_apps 07_vertex_pulling_field 10_transform_feedback 15_village
     20_noise_playground 23_render_states 24_buffer_sculpture 25_gpu_sculpture 27_frustum_intersections
-    29_camera_fit_shadow_mapping 30_audio_onset 31_trigger_rings )
+    29_camera_fit_shadow_mapping 30_audio_onset 31_trigger_rings 32_wire_bloom 34_ink_channel )
 foreach( app IN LISTS capture_apps )
     set_property( TARGET ${app} PROPERTY VS_DPI_AWARE "PerMonitor" )
 endforeach()
 target_link_libraries( 03_shared_scene PRIVATE motor::gfx )
 target_link_libraries( 30_audio_onset PRIVATE motor::gfx motor::audio motor::tool )
 target_link_libraries( 31_trigger_rings PRIVATE motor::gfx motor::wire motor::tool )
+target_link_libraries( 32_wire_bloom PRIVATE motor::gfx motor::wire motor::tool )
+target_sources( 32_wire_bloom PRIVATE wire_bloom.hpp )
+target_link_libraries( 33_graph_viewer PRIVATE motor::tool motor::wire )
+target_link_libraries( 34_ink_channel PRIVATE motor::tool )
+target_sources( 34_ink_channel PRIVATE ink_channel_shaders.hpp capture_options.hpp )
 target_sources( 30_audio_onset PRIVATE onset_signals.hpp onset_meter.hpp capture_options.hpp )
 target_link_libraries( 07_vertex_pulling_field PRIVATE motor::gfx )
 target_link_libraries( 24_buffer_sculpture PRIVATE motor::gfx )
@@ -91,6 +107,14 @@ target_sources( 27_frustum_intersections PRIVATE
     frustum_intersections.hpp frustum_intersections_checks.hpp scene_bounds.hpp capture_options.hpp
     frustum_stress.hpp frustum_stress.cpp frustum_obj_models.hpp frustum_obj_models.cpp )
 
+if( TARGET 35_backend_buddha )
+    target_sources( 35_backend_buddha PRIVATE frustum_obj_models.cpp )
+    target_link_libraries( 35_backend_buddha PRIVATE motor::gfx motor::format motor::io motor::tool )
+    target_compile_definitions( 35_backend_buddha PRIVATE
+        MOTOR_CULLING_OBJ_ASSETS="${CMAKE_CURRENT_LIST_DIR}/../assets/frustum_models" )
+    set_property( TARGET 35_backend_buddha PROPERTY VS_DPI_AWARE "PerMonitor" )
+endif()
+
 add_executable( 28_scene_bounds "28_scene_bounds.cpp" "scene_bounds.hpp" )
 target_link_libraries( 28_scene_bounds PRIVATE motor::scene motor::gfx motor::memory motor::log )
 set_target_properties( 28_scene_bounds PROPERTIES FOLDER "suites/suite_graphics" )
@@ -113,6 +137,10 @@ target_link_libraries( 22_msl_manager_callbacks PRIVATE
     motor::concurrent motor::profiling motor::memory motor::log )
 set_target_properties( 22_msl_manager_callbacks PROPERTIES FOLDER "suites/suite_graphics" )
 if( BUILD_TESTING )
+    add_test( NAME graphics_graph_viewer COMMAND 33_graph_viewer --cpu-only )
+    set_tests_properties( graphics_graph_viewer PROPERTIES TIMEOUT 20 LABELS "graphics;tool;wire" )
+    add_test( NAME graphics_wire_bloom_graph COMMAND 32_wire_bloom --cpu-only )
+    set_tests_properties( graphics_wire_bloom_graph PROPERTIES TIMEOUT 30 LABELS "graphics;wire" )
     add_test( NAME graphics_audio_onset_cpu COMMAND 30_audio_onset --cpu-only )
     set_tests_properties( graphics_audio_onset_cpu PROPERTIES TIMEOUT 15 LABELS "graphics;audio;onset" )
     add_test( NAME graphics_shadow_camera_fit_cpu COMMAND 29_camera_fit_shadow_mapping --cpu-only )

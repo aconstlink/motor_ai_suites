@@ -427,6 +427,12 @@ editable motor onset meters, synthetic input, gl4/d3d11 and Shorts capture.
 
 [31_trigger_rings](suite_graphics/31_trigger_rings.cpp) displays three cube sculptures driven by the same synthetic kick, without audio capture. Orange rises and settles over two seconds, mint lights up for half a second, and violet tilts by the strength sampled at onset. Change the strength during a pulse: the violet block and its segmented meter hold their values until the pulse ends. Use **Kick**, or run `31_trigger_rings --demo` for automatic kicks without the control panel. The stations stack vertically in portrait mode. Supports `--d3d-only` on Windows and `--youtube-short square|vertical`.
 
+[32_wire_bloom](suite_graphics/32_wire_bloom.cpp) starts with a slow walk around eight numbered petals. A trigger folds its orange petal inward and flashes the next petal's tip turquoise; voice 8 wraps back to 1. Press a number to switch to manual triggers, or select **Rhythm** for the overlapping sequence. **Execution graph** shows the actual 26 nodes and 40 execution edges: only the transport root is scheduled, and each mixer joins outputs from two neighbouring trigger filters. No audio input is required. Use `--demo` for a clean automatic recording, `--youtube-short vertical` for portrait or `--cpu-only` for the deterministic scheduler test.
+
+[33_graph_viewer](suite_graphics/33_graph_viewer.cpp) displays **Orbital Patch**, a 90-node, 116-link motor wire graph. Transport fans out into Orbit, Surface, Satellites and Atmosphere. Each section has four voices, five processing stages, neighbouring modulation links and a mixer; all four mixers feed Composite. Focus a section, follow the animated stage trace, or step through it manually. The trace illustrates routing, not measured task execution; the wire callbacks are empty.
+
+Drag nodes with the left mouse button, pan with the middle button and zoom with the wheel. Nodes keep their viewer IDs when draw order changes; the viewer owns dragging. Run `33_graph_viewer --cpu-only` or the `graphics_graph_viewer` CTest to check both endpoints of all 116 links before and after repositioning a node and reversing submission order, without opening a window.
+
 ## Console Tests
 
 
@@ -446,6 +452,7 @@ diagnostics and, where applicable, benchmark measurements.
 | Wire | [01_wire_bridges](suite_wire/01_wire_bridges.cpp) | Input/output bridges, rebinding and variable-set replacement | [Wire tests](BUILDING.md#wire-console-tests) |
 | Wire | [02_trigger_filters](suite_wire/02_trigger_filters.cpp) | Connected ring outputs on pause, exact endpoint retrigger, and skipped endpoint | CTest: `wire_trigger_filter_boundaries` |
 | Wire | [03_wire_graph_reuse](suite_wire/03_wire_graph_reuse.cpp) | Same two-branch graph scheduled 1000 times, one merge per tick, live clock rebind between runs | CTest: `wire_graph_reuse` |
+| Wire | [04_kick_clip](suite_wire/04_kick_clip/README.md) | Imported base rotation and additive kick clip, two clocks and three kick weights on the same ring | CTest: `wire_kick_clip` |
 | Core | [00_document](suite_core/00_document.cpp) | Token correctness and comparison with standard-library approaches | [Document tests](suite_core/README.md) |
 | Core / IO | [01_document_obj](suite_core/01_document_obj.cpp) | Load OBJ text through motor's database and compare tokenization | [OBJ benchmark](suite_core/README.md#sponza-obj-via-motor-io) |
 | Core | [03_component_search](suite_core/03_component_search.cpp) | Compare RTTI, type-ID lookup and single-pass dispatch with 1-5 components | [Component lookup](suite_core/README.md#component-lookup) |

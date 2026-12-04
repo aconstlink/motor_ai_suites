@@ -430,17 +430,10 @@ class my_app : public motor::application::app
             this_t::release_cameras();
 
             motor::scene::node_t::traverser( _root ).apply( &_cc );
-            auto cams = _cc.get_cameras();
+            _cameras = _cc.move_cameras();
 
-            if( cams.size() > 0 )
+            if( !_cameras.empty() )
             {
-                size_t i = 0;
-                _cameras.resize( cams.size() );
-                for( auto & c : cams )
-                {
-                    _cameras[ i ].first = c.first;
-                    _cameras[ i++ ].second = motor::share( c.second );
-                }
                 _cam_id = 0;
             }
             else

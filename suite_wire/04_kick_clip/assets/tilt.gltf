@@ -1,0 +1,29 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "name": "Onset test", "nodes": [0] }],
+  "nodes": [{ "name": "Ring" }],
+  "animations": [{
+    "name": "Orbit",
+    "samplers": [{ "input": 2, "output": 3, "interpolation": "LINEAR" }],
+    "channels": [{ "sampler": 0, "target": { "node": 0, "path": "rotation" } }]
+  }, {
+    "name": "Tilt",
+    "extras": { "motor.mix_mode": "additive" },
+    "samplers": [{ "input": 0, "output": 1, "interpolation": "LINEAR" }],
+    "channels": [{ "sampler": 0, "target": { "node": 0, "path": "rotation" } }]
+  }],
+  "buffers": [{ "byteLength": 100, "uri": "data:application/octet-stream;base64,AAAAAAAAAD4AAAA/AAAAAAAAAAAAAAAAAACAP+6DhD4AAAAAAAAAAOpGdz8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAEAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAADzBDU/8wQ1Pw==" }],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 12 },
+    { "buffer": 0, "byteOffset": 12, "byteLength": 48 },
+    { "buffer": 0, "byteOffset": 60, "byteLength": 8 },
+    { "buffer": 0, "byteOffset": 68, "byteLength": 32 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [0.5] },
+    { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC4" },
+    { "bufferView": 2, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [2] },
+    { "bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC4" }
+  ]
+}

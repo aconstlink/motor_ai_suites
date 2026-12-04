@@ -82,14 +82,22 @@ to the default headless CTest suite.
 ```sh
 05_datas_cost --smoke
 05_datas_cost --benchmark
-ctest --test-dir build -C Release -R concurrent_datas_ --output-on-failure
+ctest --test-dir build -C Release -R "^concurrent_datas_cost$" --output-on-failure
 ```
 
 The smoke run uses 2,000 iterations per worker; the benchmark uses 100,000.
 Both validate payloads and measurement counters, not speed thresholds. There is
 an independent 30-second watchdog and a 40-second CTest timeout.
 
-Workloads:
+**Current engine (single owner).** The calling thread owns the real
+`motor::platform::datas` from construction through destruction. It repeatedly
+looks up a handle by ID and updates its payload. A second run adds 64 named
+entries on that same thread, interleaved with the updates. The test verifies
+the original handle's final value, the container size and each named payload
+after growth. Neither run assumes an entry lock or concurrent structural access.
+
+**Historical locked snapshot only.** The following cases exercise the test-only
+implementation, not a thread-safety guarantee of current motor:
 
 - One worker repeatedly accesses an existing ID.
 - Recursive access to the same entry on one thread.
@@ -98,18 +106,14 @@ Workloads:
 - One worker accesses an existing entry while the other creates 64 entries.
 - A held entry receives 100 unsuccessful `try_access` attempts from another thread.
 
-Every timed workload has three controls: original engine `datas`, recording
-disabled, and counters only. Logging, initialization and warmup are outside the
-measured interval. Thread joining is included in wall time; this matters especially
-for the short smoke runs. Repeat benchmark runs before drawing conclusions.
+The five timed snapshot workloads run with recording off, counters only and
+timings. The held-entry check is separate. Logging and warmup are outside the
+timed intervals; only the snapshot includes worker handoff and joining. Compare
+recording modes within the same workload, not against the single-owner run.
 
 ### Instrumentation
 
-The engine's `datas<T>` is restored to its version before the diagnostic changes
-in commit `59fe05f`. No diagnostics header, template parameter or build entry
-remains in motor. The uninstrumented baseline uses this actual engine template.
-
-Only the test uses a separate copy,
+Only the test uses the older internally synchronized copy,
 [`support/measured_datas.hpp`](../suite_concurrent/support/measured_datas.hpp),
 with counters in
 [`support/datas_diagnostics.hpp`](../suite_concurrent/support/datas_diagnostics.hpp).
@@ -135,10 +139,9 @@ threads, not frame latency. Lock release, name lookup, allocation and callable
 wrapping are not separately instrumented; they still contribute to wall time.
 Clock calls themselves perturb this small workload, hence the controls.
 
-This is a CPU microbenchmark comparing motor's actual `datas` template with a
-test-only instrumented copy and dummy payloads, not GPU profiling or real shader-compilation
-contention. In particular, it cannot attribute the motor/raylib frame-time gap to
-locks. The structural-writer workload only models concurrent container access.
+These are CPU measurements with dummy payloads, not GPU profiling or real
+shader-compilation contention. The snapshot's lock times do not describe the
+current renderer.
 
 ## Verification: 2026-10-13
 

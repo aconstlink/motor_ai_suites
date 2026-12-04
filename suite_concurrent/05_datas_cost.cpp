@@ -4,6 +4,7 @@
 #include <motor/std/string>
 #include <motor/std/vector>
 #include <motor/platform/graphics/datas.hpp>
+#include "cost_support.hpp"
 #include "support/measured_datas.hpp"
 #include <atomic>
 #include <chrono>
@@ -45,8 +46,53 @@ namespace this_file
         void_t invalidate( motor::string_in_t ) noexcept { value = 0 ; }
     } ;
 
-    template< typename Data >
-    size_t create( Data & data, motor::string_in_t name )
+    using owner_datas = motor::platform::datas<payload> ;
+    using locked_snapshot = motor::tests::datas<payload, true> ;
+
+    // Keep the optimized benchmark from folding repeated handle lookups into one update.
+    COST_NOINLINE bool_t update_owner_entry( owner_datas & data, size_t const id )
+    {
+        auto entry = data.access( id ) ;
+        if( !entry ) return false ;
+        ++entry->value ;
+        return true ;
+    }
+
+    bool_t run_owner( size_t const rounds, size_t const additions )
+    {
+        owner_datas data ;
+        auto render = data.access( size_t(-1), "render" ) ;
+        if( !render ) return false ;
+        render->value = 0 ;
+        auto const id = render.oid() ;
+        for( size_t i = 0 ; i < 500 ; ++i ) if( !update_owner_entry( data, id ) ) return false ;
+        render->value = 0 ;
+
+        auto const start = clock::now() ;
+        for( size_t i = 0 ; i < rounds ; ++i )
+        {
+            if( i < additions )
+            {
+                auto entry = data.access( size_t(-1), "new_" + motor::to_string(i) ) ;
+                if( !entry ) return false ;
+                entry->value = i + 1 ;
+            }
+            if( !update_owner_entry( data, id ) ) return false ;
+        }
+        auto const ms = cost_test::elapsed_ms( start ) ;
+        motor::log::global_t::status( "[datas-cost] engine / owner: updates=" + motor::to_string(rounds) +
+            " inserts=" + motor::to_string(additions) + " wall_ms=" + motor::to_string(ms) ) ;
+
+        if( data.size() != additions + 1 || !render || render->value != rounds ) return false ;
+        for( size_t i = 0 ; i < additions ; ++i )
+        {
+            auto entry = data.access( data.find_by_name( "new_" + motor::to_string(i) ) ) ;
+            if( !entry || entry->value != i + 1 ) return false ;
+        }
+        return true ;
+    }
+
+    size_t create( locked_snapshot & data, motor::string_in_t name )
     {
         size_t id = size_t( -1 ) ;
         data.access( id, name, []( payload & p ) { p.value = 0 ; return true ; } ) ;
@@ -83,12 +129,9 @@ namespace this_file
             " failed_try=" + motor::to_string( c.failed_try ) ) ;
     }
 
-    template< bool Measure >
-    bool_t run( size_t const rounds, int_t const scenario, diag::mode const mode, char_cptr_t label )
+    bool_t run_locked_snapshot( size_t const rounds, int_t const scenario, diag::mode const mode, char_cptr_t label )
     {
-        using data_t = std::conditional_t<Measure, motor::tests::datas<payload, true>,
-            motor::platform::datas<payload>> ;
-        data_t data ;
+        locked_snapshot data ;
         size_t const ids[] = { create( data, "render" ), create( data, "support" ) } ;
         // Warm the same access path, outside the measured interval.
         for( size_t i = 0 ; i < 500 ; ++i ) data.access( ids[0], []( payload & p ) { p.value = 0 ; } ) ;
@@ -132,14 +175,11 @@ namespace this_file
         for( size_t i = 0 ; i < 2 ; ++i ) data.access( ids[i], [&]( payload & p ) { values[i] = p.value ; } ) ;
         bool_t const correct = scenario == 2 ? values[0] == rounds && values[1] == rounds :
             values[0] == rounds * (scenario == 1 || scenario == 3 ? 2 : 1) && values[1] == 0 ;
-        if constexpr( Measure )
+        if( mode != diag::mode::off && scenario <= 3 )
         {
-            if( mode != diag::mode::off && scenario <= 3 )
-            {
-                auto const expected = rounds * (scenario == 0 ? 1 : 2) ;
-                ok.store( ok.load() && total.regions[0].calls == expected && total.regions[2].calls == expected &&
-                    total.regions[3].calls == expected && total.recursive == (scenario == 1 ? rounds : 0) ) ;
-            }
+            auto const expected = rounds * (scenario == 0 ? 1 : 2) ;
+            ok.store( ok.load() && total.regions[0].calls == expected && total.regions[2].calls == expected &&
+                total.regions[3].calls == expected && total.recursive == (scenario == 1 ? rounds : 0) ) ;
         }
         report( label, ms, total ) ;
         return correct && ok.load() ;
@@ -147,7 +187,7 @@ namespace this_file
 
     bool_t failed_try( void_t )
     {
-        motor::tests::datas<payload, true> data ;
+        locked_snapshot data ;
         auto const id = create( data, "held" ) ;
         diag::counters measured ;
         bool_t ok = true ;
@@ -185,18 +225,19 @@ int main( int argc, char ** argv )
     {
         this_file::watchdog timeout ;
         namespace diag = motor::tests::diagnostic ;
+        ok = this_file::run_owner( rounds, 0 ) && ok ;
+        ok = this_file::run_owner( rounds, 64 ) && ok ;
         char_cptr_t const names[] = { "serial", "recursive", "independent entries", "same entry", "container growth" } ;
         for( int_t s = 0 ; s < 5 ; ++s )
         {
-            motor::log::global_t::status( motor::string_t( "[datas-cost] scenario: " ) + names[s] ) ;
-            ok = this_file::run<false>( rounds, s, diag::mode::off, "original engine datas" ) && ok ;
-            ok = this_file::run<true>( rounds, s, diag::mode::off, "recording off" ) && ok ;
-            ok = this_file::run<true>( rounds, s, diag::mode::counters, "counters only" ) && ok ;
-            ok = this_file::run<true>( rounds, s, diag::mode::timings, "timed" ) && ok ;
+            motor::log::global_t::status( motor::string_t( "[datas-cost] locked snapshot: " ) + names[s] ) ;
+            ok = this_file::run_locked_snapshot( rounds, s, diag::mode::off, "recording off" ) && ok ;
+            ok = this_file::run_locked_snapshot( rounds, s, diag::mode::counters, "counters only" ) && ok ;
+            ok = this_file::run_locked_snapshot( rounds, s, diag::mode::timings, "timed" ) && ok ;
         }
         ok = this_file::failed_try() && ok ;
     }
-    motor::log::global_t::test( "[datas-cost] counts, payloads and exclusion (no performance threshold)", ok ) ;
+    motor::log::global_t::test( "[datas-cost] owner handles and locked snapshot diagnostics", ok ) ;
     motor::log::global_t::deinit() ;
     return motor::memory::global_t::dump_to_std() == 0 && ok ? 0 : 1 ;
 }

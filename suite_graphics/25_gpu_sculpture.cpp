@@ -33,13 +33,13 @@ namespace sample
     struct options
     {
         sample_support::capture_options capture ;
-        size_t count = 100000 ;
+        size_t count = 500000 ;
         bool_t dual = false ;
         bool_t d3d_only = false ;
         bool_t smoke = false ;
         bool_t cpu_only = false ;
         bool_t still = false ;
-        bool_t ui = false ;
+        bool_t ui = true ;
         bool_t vsync = true ;
     } ;
 

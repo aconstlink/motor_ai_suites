@@ -502,22 +502,20 @@ namespace village
             update_moon_shadow() ;
             _light_collector.clear_lights() ; _collected_lights = 0 ;
             motor::scene::node_t::traverser(_root).apply(&_light_collector) ;
-            _light_collector.for_each_light([&]( size_t const, motor::scene::light_component_mtr_t comp )
+            _light_collector.for_each_light([&]( size_t const, motor::gfx::light_mtr_t light )
             {
-                comp->for_each_light([&]( motor::gfx::light_mtr_t light )
+                ++_collected_lights ;
+                for( size_t l = 0 ; l < 2 ; ++l ) if( light == _directional[l] )
                 {
-                    ++_collected_lights ;
-                    for( size_t l = 0 ; l < 2 ; ++l ) if( light == _directional[l] )
-                    {
-                        _controls->direction[l]->set_and_exchange(_directional[l]->get_transformed_direction()) ;
-                        _controls->energy[l]->set_and_exchange(_light_controls[l].energy()) ;
-                    }
-                    for( size_t tile = 0 ; tile < _opts.tiles ; ++tile ) if( light == _fire_light[tile] )
-                    {
-                        _controls->fire[tile]->set_and_exchange(vec4(_fire_light[tile]->get_transformed_position(),_fire_light[tile]->get_radius())) ;
-                        _controls->energy[2]->set_and_exchange(_light_controls[2].energy()) ;
-                    }
-                }) ;
+                    _controls->direction[l]->set_and_exchange(_directional[l]->get_transformed_direction()) ;
+                    _controls->energy[l]->set_and_exchange(_light_controls[l].energy()) ;
+                }
+                for( size_t tile = 0 ; tile < _opts.tiles ; ++tile ) if( light == _fire_light[tile] )
+                {
+                    _controls->fire[tile]->set_and_exchange(vec4(_fire_light[tile]->get_transformed_position(),_fire_light[tile]->get_radius())) ;
+                    _controls->energy[2]->set_and_exchange(_light_controls[2].energy()) ;
+                }
+                return true ;
             }) ;
             // Only surface shader inputs received new values after the graph-wide sync.
             for( auto & object : _objects )

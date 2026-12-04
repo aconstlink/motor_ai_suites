@@ -9,6 +9,10 @@ endforeach()
 target_link_libraries( 01_wire_bridges PRIVATE motor::graphics )
 target_link_libraries( 03_wire_graph_reuse PRIVATE motor::concurrent )
 
+if( EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../motor/scene/component/animation/animation_clip_node.hpp" )
+    add_subdirectory( 04_kick_clip )
+endif()
+
 if( BUILD_TESTING )
     add_test( NAME wire_graph_reuse COMMAND 03_wire_graph_reuse )
     set_tests_properties( wire_graph_reuse PROPERTIES TIMEOUT 45 LABELS wire )

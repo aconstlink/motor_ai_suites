@@ -106,13 +106,12 @@ namespace intersection_sample
         }
     }
 
-    bool_t obj_models::load( motor::string_cref_t directory )
+    static bool_t load_models( motor::string_cref_t directory, obj_models::model * models, size_t count )
     {
-        if( attempted ) return loaded ;
-        attempted = true ;
         char const * files[] = { "buddha.obj", "dragon.obj", "lucy.obj", "thai_statue.obj" } ;
-        for( auto const file : files )
+        for( size_t i = 0 ; i < count ; ++i )
         {
+            auto const file = files[i] ;
             if( !std::filesystem::exists( std::filesystem::path( directory.c_str() ) / file ) )
             {
                 motor::log::global_t::error( "[frustum OBJ] missing asset: " + directory + "/" + file ) ;
@@ -122,7 +121,7 @@ namespace intersection_sample
         auto db = motor::shared( motor::io::database_t( motor::io::path_t( directory.c_str() ), "./", "frustum_models" ) ) ;
         auto registry = motor::format::global::register_default_modules( motor::shared( motor::format::module_registry_t() ) ) ;
         bool_t ok = true ;
-        for( size_t i = 0 ; i < obj_model_count && ok ; ++i )
+        for( size_t i = 0 ; i < count && ok ; ++i )
         {
             motor::format::item_mtr_t item = nullptr ;
             try
@@ -139,6 +138,19 @@ namespace intersection_sample
             motor::log::global_t::test( motor::string_t( "[frustum OBJ] import " ) + files[i], ok ) ;
         }
         motor::release( motor::move( registry ) ) ; motor::release( motor::move( db ) ) ;
+        return ok ;
+    }
+
+    bool_t load_happy_buddha( motor::string_cref_t directory, obj_models::model & out )
+    {
+        return load_models( directory, &out, 1 ) ;
+    }
+
+    bool_t obj_models::load( motor::string_cref_t directory )
+    {
+        if( attempted ) return loaded ;
+        attempted = true ;
+        bool_t const ok = load_models( directory, models.data(), models.size() ) ;
         if( ok ) for( size_t i = 0 ; i < obj_instance_count ; ++i )
         {
             auto & obj = instances[i] ;

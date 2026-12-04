@@ -33,6 +33,8 @@ namespace intersection_sample
         bool_t checks( void_t ) const ;
     } ;
 
+    bool_t load_happy_buddha( motor::string_cref_t directory, obj_models::model & out ) ;
+
     struct obj_renderer
     {
         struct slot
