@@ -31,6 +31,8 @@ set( sources
     "32_wire_bloom.cpp"
     "33_graph_viewer.cpp"
     "36_terrain_flight.cpp"
+    "37_planet_orbit.cpp"
+    "38_planet_flight.cpp"
     "34_ink_channel.cpp"
 )
 
@@ -50,6 +52,10 @@ foreach( source IN LISTS sources )
 endforeach()
 
 target_link_libraries( 36_terrain_flight PRIVATE motor::gfx motor::tool motor::noise motor::format )
+target_link_libraries( 37_planet_orbit PRIVATE motor::gfx motor::tool motor::noise motor::format )
+target_link_libraries( 38_planet_flight PRIVATE motor::gfx motor::tool motor::io motor::format )
+target_compile_definitions( 38_planet_flight PRIVATE MOTOR_ALPINE_MATERIALS="${CMAKE_CURRENT_SOURCE_DIR}/assets/alpine_materials" )
+target_compile_definitions( 37_planet_orbit PRIVATE MOTOR_ALPINE_MATERIALS="${CMAKE_CURRENT_SOURCE_DIR}/assets/alpine_materials" )
 target_compile_definitions( 36_terrain_flight PRIVATE MOTOR_ALPINE_MATERIALS="${CMAKE_CURRENT_SOURCE_DIR}/assets/alpine_materials" )
 
 target_link_libraries( 05_scene_benchmark PRIVATE motor::scene motor::gfx )

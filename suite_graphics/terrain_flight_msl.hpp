@@ -55,7 +55,7 @@ namespace sample
             if( opacity > 0.0 ) { radiance = radiance * ( 1.0 - opacity ) + cloud_rgb ; }
         }
     )";
-    inline motor::string_t sky_shader() { return motor::string_t(R"(
+    inline motor::string_t sky_shader(bool planet=false) { return motor::string_t(R"(
     config terrain_sky {
         vertex_shader {
             in vec3_t pos : position ;
@@ -111,9 +111,58 @@ namespace sample
                     }
                 }
                 vec3_t radiance = ( sky * trans + light ) * mix( 1.45, 5.4, day ) ;
+                // World-anchored horizon rings: intersect from the moving eye so
+                // nearer silhouettes shift against the distant range during flight.
+                float_t planar = length( rd.xz ) ;
+                if( planar > 0.60 && rd.y < 0.46 ) {
+                    vec2_t heading = rd.xz / planar ;
+                    float_t forward = dot( u_eye.xz, heading ) ;
+                    for( int_t k = 0 ; k < 3 ; ++k ) {
+                        float_t layer = float_t( k ) ;
+                        float_t radius = 22000.0 - 6500.0 * layer ;
+                        float_t reach = sqrt( forward * forward + radius * radius - dot( u_eye.xz, u_eye.xz ) ) - forward ;
+                        vec2_t arc = ( u_eye.xz + heading * reach ) / radius ;
+                        vec2_t uv = arc * ( 3.4 + 0.6 * layer ) + vec2_t( layer * 7.1, 21.3 ) ;
+                        float_t broad = snoise_2d( uv ) ;
+                        float_t teeth = abs( snoise_2d( uv * 3.8 ) ) ;
+                        float_t ridge = radius * ( 0.205 - 0.030 * layer + 0.055 * broad - 0.014 * teeth + 0.003 * snoise_2d( uv * 12.0 ) ) ;
+                        float_t below = ridge - ( u_eye.y + reach * rd.y / planar ) ;
+                        float_t silhouette = smoothstep( -radius * 0.0007, radius * 0.0007, below ) ;
+                        vec3_t range_color = mix( vec3_t( 0.47, 0.68, 0.93 ), vec3_t( 0.16, 0.31, 0.51 ), layer * 0.5 ) ;
+                        range_color = mix( range_color, vec3_t( 0.48, 0.64, 0.80 ), 0.62 * smoothstep( 0.0, 0.11, below / radius ) ) ;
+                        range_color *= 1.0 + 0.10 * broad - 0.06 * teeth ;
+                        radiance = mix( radiance, range_color * mix( 0.14, 3.0, day ), silhouette ) ;
+                    }
+                }
                 vec3_t origin = u_eye.xyz ; vec3_t cr = rd ; float_t limit_t = 12000.0 ;
                 float_t cover = u_weather.y ; float_t clock_t = u_weather.x ;
                 )") + mountain_clouds + R"(
+                )" + motor::string_t(planet ? R"(
+                float_t space = smoothstep( 650.0, 3400.0, u_eye.y ) ;
+                if( space > 0.0 ) {
+                    vec3_t eye_r = u_eye.xyz / 14000.0 + vec3_t( 0.0, 1.0, 0.0 ) ;
+                    float_t b = dot( eye_r, rd ) ;
+                    vec3_t offset = eye_r - rd * b ;
+                    float_t d2 = dot( offset, offset ) ;
+                    vec3_t orbital = vec3_t( 0.004, 0.007, 0.015 ) ;
+                    if( b < 0.0 && d2 < 1.0 ) {
+                        vec3_t n = normalize( offset - rd * sqrt( 1.0 - d2 ) ) ;
+                        float_t h = snoise_3d( n * 2.45 ) + 0.50*snoise_3d( n*5.2 ) + 0.20*snoise_3d( n*13.0 ) ;
+                        float_t region = smoothstep( 0.78, 0.97, n.y ) ;
+                        h = mix( h, 0.30 + 0.18*snoise_3d( n*35.0 ), region ) ;
+                        vec3_t ocean = mix( vec3_t( 0.022, 0.095, 0.22 ), vec3_t( 0.055, 0.37, 0.36 ), smoothstep( -0.3, 0.04, h ) ) ;
+                        vec3_t land = mix( vec3_t( 0.19, 0.32, 0.13 ), vec3_t( 0.51, 0.41, 0.28 ), smoothstep( 0.17, 0.65, h ) ) ;
+                        orbital = mix( ocean, land, smoothstep( 0.02, 0.05, h ) ) ;
+                        float_t cloud = snoise_3d( n * 7.2 + vec3_t( clock_t*0.012, 1.5*n.x*n.x, 0.0 ) ) + 0.36*snoise_3d( n*24.0 ) ;
+                        orbital = mix( orbital, vec3_t( 0.88, 0.91, 0.98 ), smoothstep( 0.85-cover, 1.24-cover, cloud ) * min( 1.0, cover*3.0 ) * (1.0-region) ) ;
+                        orbital *= 0.14 + 3.4 * max( dot( n, u_sun.xyz ), 0.0 ) ;
+                        orbital += vec3_t( 0.12, 0.47, 0.85 ) * pow( 1.0-max( dot( n, -rd ), 0.0 ), 3.0 ) ;
+                    } else if( b < 0.0 ) {
+                        orbital += vec3_t( 0.08, 0.31, 0.68 ) * exp( -70.0 * max( d2-1.0, 0.0 ) ) ;
+                    }
+                    radiance = mix( radiance, orbital, space ) ;
+                }
+                )" : "") + R"(
                 out.color = vec4_t( radiance * u_sun.w, 1.0 ) ;
             }
         }
@@ -121,7 +170,7 @@ namespace sample
 
     // Atlas levels start at x = 2*(1024-size). Select two filtered levels
     // from projected footprint and generate the same sampler code for both backends.
-    inline motor::string_t surface_layer(bool rock, bool close_detail, bool gravel=false)
+    inline motor::string_t surface_layer(bool rock, bool close_detail, bool gravel=false, bool spherical=false)
     {
         motor::string_t src="{\n";
         src+="float_t span = ";
@@ -134,9 +183,9 @@ namespace sample
             vec3_t relief = vec3_t( 0.0, 0.0, 0.0 ) ;
         )";
         motor::string_t const base=gravel?"gravel":rock?"rock":"soil";
-        for(int axis=0;axis<(rock?3:1);++axis){
+        for(int axis=0;axis<(rock||spherical?3:1);++axis){
             char const *uv=axis==0?"p.xz":axis==1?"p.zy":"p.xy";
-            char const *weight=rock?(axis==0?"axis_w.y":axis==1?"axis_w.x":"axis_w.z"):"1.0";
+            char const *weight=rock||spherical?(axis==0?"axis_w.y":axis==1?"axis_w.x":"axis_w.z"):"1.0";
             src+="{ vec2_t st = fract( "; src+=uv; src+=" / span + warp ) ;\n";
             src+=R"(vec2_t a = ( vec2_t( 2.0 * ( 1024.0 - size0 ) + 0.5, 0.5 ) + st * ( size0 - 1.0 ) ) / vec2_t( 2048.0, 1024.0 ) ;
                     vec2_t b = ( vec2_t( 2.0 * ( 1024.0 - size1 ) + 0.5, 0.5 ) + st * ( size1 - 1.0 ) ) / vec2_t( 2048.0, 1024.0 ) ;
@@ -156,7 +205,7 @@ namespace sample
         return src;
     }
 
-    inline motor::string_t land_shader() { return motor::string_t(R"(
+    inline motor::string_t land_shader(bool planet=false) { return motor::string_t(R"(
     config terrain_land {
         vertex_shader {
             in vec3_t pos : position ;
@@ -178,6 +227,11 @@ namespace sample
                     float_t ripple = sin( p.z * 0.21 + u_fx.x * 1.7 ) + 0.55 * sin( p.x * 0.34 - u_fx.x ) ;
                     p.x += ripple * min( 1.9, max( 0.0, -p.y * 0.018 ) ) ;
                 } else { p.y = max( 0.0, p.y ) ; }
+                )") + (planet ? R"(
+                float_t radial = length( p.xz ) ;
+                p.y *= 1.0 - smoothstep( 3750.0, 4750.0, radial ) ;
+                p.y += ( sqrt( 196000000.0 - dot( p.xz, p.xz ) ) - 14000.0 ) * smoothstep( 1500.0, 4000.0, radial ) ;
+                )" : "") + R"(
                 out.pos = u_vp * vec4_t( p, 1.0 ) ;
             }
         }
@@ -285,7 +339,7 @@ namespace sample
                     vec2_t warp = vec2_t( snoise_3d( p * 0.0033 ), snoise_3d( p * 0.0047 ) ) * 0.29 ;
                     float_t micro = 0.84 * ( 1.0 - smoothstep( 190.0, 950.0, dist ) ) ;
                     if( in.kind.x <= 0.0 || in.kind.x > 2.5 ) {
-                    )") + surface_layer(true,false) + surface_layer(false,false) + R"(
+                    )" + surface_layer(true,false) + surface_layer(false,false) + R"(
                         if( p.y < 28.0 && in.kind.x <= 0.0 ) {
                     )" + surface_layer(false,false,true) + R"(
                         }
@@ -360,8 +414,12 @@ namespace sample
                     vec3_t key = mix( vec3_t( 1.21, 0.69, 0.40 ), vec3_t( 1.08, 1.01, 0.88 ), smoothstep( 0.0, 0.65, sun.y ) ) ;
                     vec3_t moon = vec3_t( 0.24, 0.32, 0.52 ) * ( 1.0 - day ) * max( dot( n, -sun ), 0.0 ) ;
                     result = albedo * ( fill + moon + 1.5 * key * day * shade * visibility * max( dot( n, sun ), 0.0 ) ) ;
-                    float_t fog = 1.0 - exp( -dist * 0.00022 ) ;
+                    float_t path = max( 0.0, dist - 200.0 ) ;
+                    float_t valley = 1.0 - smoothstep( 100.0, 900.0, 0.5 * ( p.y + u_eye.y ) ) ;
+                    float_t fog = 1.0 - exp( -path * ( 0.00012 + 0.00013 * valley ) ) ;
+                    air = mix( air, vec3_t( 0.31, 0.49, 0.72 ), day * ( 1.0 - 0.75 * dusk ) ) ;
                     if( in.kind.x <= 0.0 ) { result *= mix( 0.78, 1.0, smoothstep( 0.0, 0.38, shore_height ) ) ; }
+                    )" + (planet ? "fog *= 1.0 - 0.92 * smoothstep( 700.0, 7500.0, u_eye.y ) ;" : "") + R"(
                     result = mix( result, air, fog ) ;
                 }
                 vec3_t radiance = result * mix( 1.45, 3.9, day ) ;
@@ -372,6 +430,9 @@ namespace sample
                 vec3_t cr = normalize( delta_ray ) ;
                 float_t cover = u_fx.y ; float_t clock_t = u_fx.x ;
                 )" + mountain_clouds + R"(
+                )" + (planet ? R"(
+                alpha *= 1.0 - smoothstep( 3820.0, 4750.0, length( p.xz ) ) * smoothstep( 700.0, 2600.0, u_eye.y ) ;
+                )" : "") + R"(
                 out.color = vec4_t( radiance * u_sun.w, alpha ) ;
             }
         }
