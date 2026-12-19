@@ -1,4 +1,5 @@
-set( sources "00_wire_slots.cpp" "01_wire_bridges.cpp" "02_trigger_filters.cpp" "03_wire_graph_reuse.cpp" )
+set( sources "00_wire_slots.cpp" "01_wire_bridges.cpp" "02_trigger_filters.cpp" "03_wire_graph_reuse.cpp"
+    "05_wire_graph_cost.cpp" )
 foreach( source IN LISTS sources )
     get_filename_component( app_name "${source}" NAME_WE )
     motor_vs_src_dir( "${source}" )
@@ -8,12 +9,15 @@ foreach( source IN LISTS sources )
 endforeach()
 target_link_libraries( 01_wire_bridges PRIVATE motor::graphics )
 target_link_libraries( 03_wire_graph_reuse PRIVATE motor::concurrent )
+target_link_libraries( 05_wire_graph_cost PRIVATE motor::concurrent )
 
 if( EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../motor/scene/component/animation/animation_clip_node.hpp" )
     add_subdirectory( 04_kick_clip )
 endif()
 
 if( BUILD_TESTING )
+    add_test( NAME wire_graph_cost COMMAND 05_wire_graph_cost --smoke )
+    set_tests_properties( wire_graph_cost PROPERTIES TIMEOUT 60 LABELS "wire;cost" RUN_SERIAL TRUE )
     add_test( NAME wire_graph_reuse COMMAND 03_wire_graph_reuse )
     set_tests_properties( wire_graph_reuse PROPERTIES TIMEOUT 45 LABELS wire )
     add_test( NAME wire_trigger_filter_boundaries COMMAND 02_trigger_filters )

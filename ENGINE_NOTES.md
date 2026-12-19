@@ -23,6 +23,48 @@ current pool and parallel-for implementations require a nonzero count. Tests
 do not assert how many workers actually ran: OS scheduling need not distribute
 short tasks evenly. Passing these tests does not establish race freedom.
 
+## Wire graph cost and pool shutdown
+
+Windows x64, MSVC 19.52 Release, 8 logical CPUs, motor `d8c7891`. Three
+[load sweeps](BUILDING.md#wire-graph-cost) completed with matching outputs
+and empty memory reports. Selected medians of the three run medians in
+microseconds per update, rounded:
+
+| Tracks | Nodes | Harmonics per stage | Direct | Serial | One task | Pool | Chunks |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 14 | 3072 | 371 | 356 | 427 | 301 | 290 |
+| 16 | 50 | 448 | 332 | 216 | 272 | 202 | 182 |
+| 64 | 194 | 0 | 1.4 | 7.8 | 53 | 349 | 149 |
+| 64 | 194 | 192 | 415 | 508 | 480 | 336 | 257 |
+| 64 | 194 | 1024 | 2314 | 2403 | 2530 | 736 | 911 |
+
+These are not universal dispatch thresholds. With 64 tracks, grouping helped
+for moderate loads, but the per-node pool path won at some high loads.
+At 64 tracks, the regular graph generates 257 queue insertions per update
+(one root plus four edges per track). The eight-group alternative generates
+17 (one root plus two edges per group). In `concurrent/thread_pool.hpp`,
+`add_task` locks the shared queue and notifies a worker per insertion. Workers
+dequeue before `task::will_execute` checks the incoming count. In the regular
+graph only the last of 64 merge arrivals executes the merge. Task references
+also pass through `memory/manager/manager.cpp`, where `share_entry` and
+`release_entry` lock the same mutex. These are source observations, not a
+profile attributing elapsed time to individual locks.
+
+**Observed separately:** a default light run hung during teardown. The two
+remaining threads were the caller in `global::deinit` waiting in `Thrd_join`
+and a worker in `Cnd_wait`. The worker's return site in this build matched
+the empty task queue wait, `shared_data::wait_for_tasks`. The process had to
+be stopped. The benchmark now prints and flushes markers around `deinit`.
+
+**Likely mechanism, not a captured interleaving:** `thread_pool::shutdown`
+sets `threads_max` to zero and notifies both condition variables without
+holding the waiters' mutexes. Both wait loops check for zero only *after*
+waking. A worker can miss the notification and park with no future work.
+The plain counters also have unsynchronized reads. A shutdown fix should
+coordinate the stop predicate with both waits, including the decision to
+sleep; changing a counter to atomic alone would not close the wakeup gap.
+This is a lifecycle problem, distinct from the measured per-update overhead.
+
 ## Graphics integration
 
 Tested on 2026-09-28 with motor `ff2211c`, Visual Studio 2026 / MSVC 19.51,

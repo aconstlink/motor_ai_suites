@@ -40,7 +40,7 @@ jobs:
       - name: Build console tests
         run: >-
           cmake --build build --config ${{ matrix.build_type }} --parallel 4
-          --target 00_threads_parallel_for 00_wire_slots 01_wire_bridges 00_document 01_document_obj
+          --target 00_threads_parallel_for 00_wire_slots 01_wire_bridges 05_wire_graph_cost 00_document 01_document_obj
           00_vector 01_matrix 02_transformation 03_util 04_quaternion
           01_sync_primitives 02_task_graph 00_memory_ownership 01_memory_allocations
           28_scene_bounds

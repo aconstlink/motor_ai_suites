@@ -10,7 +10,8 @@ are used. Other frameworks have their own opt-in flags; see the
 
 ## Wire console tests
 
-Build targets `00_wire_slots`, `01_wire_bridges`, `02_trigger_filters` and `03_wire_graph_reuse`, then run:
+Build `00_wire_slots`, `01_wire_bridges`, `02_trigger_filters`, `03_wire_graph_reuse`,
+`04_kick_clip` (when available) and `05_wire_graph_cost`, then run:
 
 ```sh
 ctest --test-dir build -C Release -L wire --output-on-failure --no-tests=error
@@ -36,6 +37,54 @@ Run `01_wire_bridges input`, `output`, `rebind`, `replacement`,
 does not acquire an extra reference. At `52b0177` its existing-entry path calls
 `motor::share`, so this regression test is expected to report a memory leak.
 It remains a normal failing test, not a skipped or inverted test.
+
+### Wire graph cost
+
+`05_wire_graph_cost` measures CPU latency for a single animation update, without
+a window, assets or scene traversal. For a multi-config build:
+
+```sh
+cmake --build build --config Release --target 05_wire_graph_cost
+ctest --test-dir build -C Release -R "^wire_graph_cost$" -V
+build/bin/Release/05_wire_graph_cost
+build/bin/Release/05_wire_graph_cost --sweep
+```
+
+CTest runs only `--smoke` (1, 4 and 16 light tracks plus 11 tracks at two
+nonzero loads); there is no speed threshold.
+Run the executable without arguments for timings, including 64 and 256 tracks.
+For single-config generators use `build/bin/05_wire_graph_cost` in a Release build.
+
+Each track maps the same clock to an offset phase, a pulse and a scale.
+The graph has one clock, three nodes per track and a final merge that writes
+the results in track order. All paths use the same arithmetic and time sequence:
+
+- **Direct:** a plain loop. The compiler can inline, fuse or vectorize the work.
+- **Serial:** the same connected wire nodes as the pool path, executed in a
+  precomputed topological order with `execute()` and `outputs().exchange()`.
+- **One task:** run that serial evaluation inside a single motor pool task.
+- **Pool:** schedule the root and let the pool dispatch individual nodes.
+- **Chunks:** schedule the clock, then one task per contiguous group of
+  independent tracks, then the merge. There are at most as many groups as
+  logical CPUs. Groups use the original nodes and slots, not the direct loop.
+  All scheduled variants wait for the completed merge before the next tick.
+
+After a warm-up block, the default run rotates path order across 31 blocks of
+32 updates. Columns are median and p95 of **block averages** in microseconds
+per update, not individual frame percentiles. Graph construction, pool startup,
+output comparison and teardown are outside the timer. Every track and tick
+is checked against the direct result. The test also checks motor's memory report.
+
+`--sweep` varies the number of sine harmonics per phase, pulse and scale node
+from 0 to 3072. Each sum affects the next value. The same graph is reused
+across loads at each width (1, 4, 16 and 64 tracks). Each load gets a warm-up
+and 25 blocks of 4 updates per path. `us/stage` estimates work from the direct
+loop divided by the number of computational stages, not an instrumented node
+duration. A `serial/pool` or `serial/chunks` ratio above 1 means that path beat
+serial wire. Compare several consecutive levels and repeat runs. A single
+track is a dependency chain with no parallel branches. These are synthetic
+compute kernels, not scene or frame times. See [measurements and shutdown
+diagnostics](ENGINE_NOTES.md#wire-graph-cost-and-pool-shutdown).
 
 ## Concurrent console tests
 
