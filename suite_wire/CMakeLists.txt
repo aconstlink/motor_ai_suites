@@ -1,5 +1,12 @@
 set( sources "00_wire_slots.cpp" "01_wire_bridges.cpp" "02_trigger_filters.cpp" "03_wire_graph_reuse.cpp"
     "05_wire_graph_cost.cpp" )
+
+# Older engine revisions have a static disconnect(node) that removes every edge.
+file( STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../motor/wire/node/node.h" wire_disconnect_api
+    REGEX "disconnect_checked" )
+if( wire_disconnect_api )
+    list( APPEND sources "06_wire_disconnect.cpp" )
+endif()
 foreach( source IN LISTS sources )
     get_filename_component( app_name "${source}" NAME_WE )
     motor_vs_src_dir( "${source}" )
@@ -11,11 +18,18 @@ target_link_libraries( 01_wire_bridges PRIVATE motor::graphics )
 target_link_libraries( 03_wire_graph_reuse PRIVATE motor::concurrent )
 target_link_libraries( 05_wire_graph_cost PRIVATE motor::concurrent )
 
+if( TARGET 06_wire_disconnect )
+    target_link_libraries( 06_wire_disconnect PRIVATE motor::concurrent )
+endif()
 if( EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../motor/scene/component/animation/animation_clip_node.hpp" )
     add_subdirectory( 04_kick_clip )
 endif()
 
 if( BUILD_TESTING )
+    if( TARGET 06_wire_disconnect )
+        add_test( NAME wire_disconnect COMMAND 06_wire_disconnect )
+        set_tests_properties( wire_disconnect PROPERTIES TIMEOUT 15 LABELS "wire;concurrent" )
+    endif()
     add_test( NAME wire_graph_cost COMMAND 05_wire_graph_cost --smoke )
     set_tests_properties( wire_graph_cost PROPERTIES TIMEOUT 60 LABELS "wire;cost" RUN_SERIAL TRUE )
     add_test( NAME wire_graph_reuse COMMAND 03_wire_graph_reuse )
