@@ -20,6 +20,13 @@ target_link_libraries( 05_wire_graph_cost PRIVATE motor::concurrent )
 
 if( TARGET 06_wire_disconnect )
     target_link_libraries( 06_wire_disconnect PRIVATE motor::concurrent )
+
+    # The sync node can be tested on its own. Add the actual orbit when available.
+    set( planet_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../motor_demos/00_demo/scenes/01_scene_planet" )
+    if( EXISTS "${planet_dir}/orbit.hpp" )
+        target_include_directories( 06_wire_disconnect PRIVATE "${planet_dir}" )
+        target_compile_definitions( 06_wire_disconnect PRIVATE MOTOR_AI_PLANET_LOOP )
+    endif()
 endif()
 if( EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../motor/scene/component/animation/animation_clip_node.hpp" )
     add_subdirectory( 04_kick_clip )

@@ -3,6 +3,15 @@
 #include <motor/wire/node/node.h>
 #include <motor/memory/global.h>
 
+// Older engine pins support disconnect but have no terminal sync node.
+#if __has_include( <motor/wire/kit/update_sync_node.hpp> )
+#include <motor/wire/kit/update_sync_node.hpp>
+#define MOTOR_AI_UPDATE_SYNC
+#if defined( MOTOR_AI_PLANET_LOOP )
+#include "orbit.hpp"
+#endif
+#endif
+
 #include <cstdio>
 
 namespace
@@ -117,6 +126,94 @@ bool_t run( void_t )
         end->then( motor::share( sync ) );
         ok = check_frame( "rebuild join", true );
     }
+
+#if defined( MOTOR_AI_UPDATE_SYNC )
+    if( ok )
+    {
+        struct completion_probe : motor::wire::update_sync_node_t
+        {
+            using update_sync_node::update_sync_node;
+            bool_t admitted_inside_callback = false;
+
+            void_t execute( void_t ) noexcept override
+            {
+                update_sync_node::execute();
+                admitted_inside_callback = this->try_begin();
+            }
+        };
+
+        completion_probe * completion = motor::shared( completion_probe( "frame sync" ) );
+        sync->then( motor::share( completion ) );
+
+        // Reject a second update both while queued and inside the terminal callback.
+        for( uint_t i = 0; ok && i < 100; ++i )
+        {
+            ok = completion->try_begin() && !completion->try_begin() &&
+                 check_frame( "update sync", true ) && !completion->admitted_inside_callback;
+        }
+        if( !ok ) std::fprintf( stderr, "update sync failed at frame %u\n", starts );
+
+#if defined( MOTOR_AI_PLANET_LOOP )
+        // Request a rewind while the start task is running and retry after completion.
+        using orbit_t = demos::planet::orbit_t;
+        using machine_t = orbit_t::state_machine_t;
+        orbit_t orbit;
+        orbit.init_transitions();
+
+        detach();
+        uint_t rewires = 0;
+        bool_t attached = false;
+        auto const update = [ & ]( uint_t const ms )
+        {
+            if( !completion->try_begin() ) return false;
+
+            orbit.tsm.update( ms, [ & ]( machine_t::state_funk_params const & params )
+            {
+                if( params.call_type == machine_t::call_state::abort )
+                    return orbit_t::result::failed;
+                if( params.call_type != machine_t::call_state::enter ) return orbit_t::result::ok;
+
+                if( params.cur_state == orbit_t::state::hidden && attached )
+                {
+                    detach();
+                    attached = false;
+                    ++rewires;
+                }
+                else if( params.cur_state == orbit_t::state::appearing && !attached )
+                {
+                    attach();
+                    attached = true;
+                }
+                return orbit_t::result::ok;
+            } );
+            return true;
+        };
+
+        bool_t early_update = false;
+        start->set_funk( [ & ]( node_t * const )
+        {
+            ++starts;
+            if( update( 5500 ) ) early_update = true;
+        } );
+
+        for( uint_t i = 0; ok && i < 100; ++i )
+        {
+            ok = update( 6500 ) && check_frame( "before rewind", true ) && !early_update &&
+                 rewires == i && update( 5500 ) && check_frame( "after rewind", true ) &&
+                 !early_update && rewires == i + 1 && !completion->admitted_inside_callback;
+        }
+        if( !ok )
+        {
+            std::fprintf( stderr,
+                "planet loop: early_update=%d inside_callback=%d rewires=%u starts=%u\n",
+                int_t( early_update ), int_t( completion->admitted_inside_callback ), rewires,
+                starts );
+        }
+        start->set_funk( [ &starts ]( node_t * const ) { ++starts; } );
+#endif
+        motor::wire::release( motor::move( completion ) );
+    }
+#endif
 
     motor::wire::inode::disconnect_checked( start );
     motor::wire::inode::disconnect_checked( end );
